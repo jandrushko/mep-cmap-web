@@ -46,6 +46,8 @@ jobs:
           python-version: "3.12"
 
       # The browser glue imports the core the way the page does, with no Tk.
+      # Tk is blocked first, as Pyodide has none: the core imports it only
+      # where it exists (compat.py), so its presence here proves nothing.
       # A failure here would otherwise surface only as a broken page.
       - name: Check the glue against the core
         run: |
@@ -54,11 +56,12 @@ jobs:
           pip install -r runtime-requirements.txt
           python - <<'PY'
           import sys
+          for _m in ("tkinter", "_tkinter"):
+              sys.modules[_m] = None      # any import of Tk now fails
           sys.path[:0] = ["core", "webapp"]
           import mep_cmap
           import session_kwargs, setup_helpers, group_web, bids_web, review, addons_web, browser_run
-          assert "tkinter" not in sys.modules, "the core imported tkinter"
-          print("core", mep_cmap.__version__, "imports cleanly with the web glue")
+          print("core", mep_cmap.__version__, "imports cleanly with the web glue and no Tk")
           PY
 
       - name: Bundle the analysis code
