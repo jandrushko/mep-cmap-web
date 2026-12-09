@@ -81,12 +81,13 @@ if "--fetch-wheels" in sys.argv:
                   glob.glob(os.path.join(WHEELS, "*-none-any.whl")))
     if len(pure) != len(BUNDLED):
         sys.exit(f"Expected {len(BUNDLED)} pure-Python wheels, found {pure}")
-    _idx_path = os.path.join(WHEELS, "index.json")
-    _idx = {}
-    if os.path.isfile(_idx_path):
-        with open(_idx_path, encoding="utf-8") as _fh:
-            _idx = json.load(_fh)
-    _idx["packages"] = pure
-    with open(_idx_path, "w", encoding="utf-8") as _fh:
+    # WebAssembly builds placed in wheels/ beforehand (the workflow's wasm job):
+    # the Rust readers and pyedflib. Listed so the page installs them; absent
+    # when that job failed, and the page then uses the pure-Python readers.
+    wasm = sorted(os.path.basename(p) for p in
+                  glob.glob(os.path.join(WHEELS, "*wasm32*.whl")))
+    _idx = {"packages": pure, "wasm": wasm}
+    with open(os.path.join(WHEELS, "index.json"), "w", encoding="utf-8") as _fh:
         json.dump(_idx, _fh, indent=1)
-    print(f"{WHEELS}: {len(pure)} file-reader wheels bundled")
+    print(f"{WHEELS}: {len(pure)} file-reader wheels bundled; "
+          f"WebAssembly: {', '.join(wasm) or 'none'}")

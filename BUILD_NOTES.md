@@ -23,9 +23,11 @@ pyedflib writes EDF+ and BDF files byte-identical to native (same SHA-256).
     cd mep_cmap_io && pyodide build -o dist_wasm
     cd pyedflib-0.1.42 && pyodide build -o dist
 
-Outputs: `*-cp314-cp314-pyemscripten_2026_0_wasm32.whl`. Copy each into
-site/wheels/ and list them in site/wheels/index.json. The pyedflib wheel is
-2.3 MB, nearly all test data; stripping `pyedflib/tests` and `pyedflib/data`
-from it shrinks it a lot.
+Outputs: `*-cp314-cp314-pyemscripten_2026_0_wasm32.whl`.
 
-This is what the new repository's GitHub Actions workflow will run.
+The `wasm` job in `.github/workflows/pages.yml` runs these builds on every
+publish (mep_cmap_io from the core at `CORE_REF`), and `build_site.py
+--fetch-wheels` lists the results in `site/wheels/index.json` under `wasm`.
+If the job fails the site still publishes, with the pure-Python readers.
+The pyedflib wheel is 2.3 MB, nearly all test data; stripping `pyedflib/tests`
+and `pyedflib/data` from it would shrink it a lot (not yet done).

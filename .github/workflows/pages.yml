@@ -27,9 +27,66 @@ concurrency:
 
 env:
   CORE_REF: v1.5.0
+  # Must match the Pyodide release worker.js loads (PYODIDE in site/worker.js).
+  PYODIDE_VERSION: 314.0.8
+  PYEDFLIB_VERSION: 0.1.42
 
 jobs:
+  # WebAssembly builds of the Rust readers (mep_cmap_io, from the core at
+  # CORE_REF) and of pyedflib (EDF/BDF writing for BIDS-ify), with the
+  # toolchain in BUILD_NOTES.md. Allowed to fail: the site then publishes
+  # with the pure-Python readers, as before, rather than not at all.
+  wasm:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - name: Check out the analysis core at ${{ env.CORE_REF }}
+        uses: actions/checkout@v7
+        with:
+          repository: jandrushko/mep-cmap-analyser
+          ref: ${{ env.CORE_REF }}
+          path: core
+
+      # pyodide-build refuses an older host Python for this Pyodide release.
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Build the WebAssembly wheels
+        run: |
+          set -exo pipefail   # no -u: emsdk_env.sh reads unset variables
+          pip install pyodide-build
+          pyodide xbuildenv install "$PYODIDE_VERSION"
+
+          # The Rust toolchain this Pyodide release was built with.
+          RUST_TC="$(pyodide config get rust_toolchain)"
+          rustup toolchain install "$RUST_TC" --target wasm32-unknown-emscripten --profile minimal
+          rustup default "$RUST_TC"
+
+          pyodide xbuildenv install-emscripten
+          EMSDK_ENV="$(find "$HOME" -path '*emsdk/emsdk_env.sh' 2>/dev/null | head -n 1)"
+          test -n "$EMSDK_ENV"
+          source "$EMSDK_ENV"
+
+          mkdir -p "$GITHUB_WORKSPACE/wasm_wheels"
+
+          (cd core/mep_cmap_io && pyodide build -o "$GITHUB_WORKSPACE/wasm_wheels")
+
+          pip download --no-binary :all: --no-deps -d sdist "pyedflib==$PYEDFLIB_VERSION"
+          tar xzf sdist/pyedflib-*.tar.gz
+          (cd "pyedflib-$PYEDFLIB_VERSION" && pyodide build -o "$GITHUB_WORKSPACE/wasm_wheels")
+
+          ls -l "$GITHUB_WORKSPACE/wasm_wheels"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: wasm-wheels
+          path: wasm_wheels/*.whl
+          if-no-files-found: error
+
   build:
+    needs: wasm
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Check out the site
@@ -64,6 +121,14 @@ jobs:
           import session_kwargs, setup_helpers, group_web, bids_web, review, addons_web, browser_run
           print("core", mep_cmap.__version__, "imports cleanly with the web glue and no Tk")
           PY
+
+      # Absent when the wasm job failed; the site then uses the pure-Python readers.
+      - name: Add the WebAssembly wheels
+        uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: wasm-wheels
+          path: site/wheels
 
       - name: Bundle the analysis code and the file readers
         run: python build_site.py --core core --fetch-wheels

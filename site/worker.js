@@ -57,15 +57,25 @@ await micropip.install(["neo", "quantities", "openpyxl"])
 await micropip.install("bioread", deps=False)   # docopt is CLI-only, no wheel
 `);
   }
-  // The Rust readers, when a WebAssembly build has been placed in wheels/.
+  // WebAssembly builds listed in wheels/index.json (the workflow's wasm job):
+  // the Rust readers (mep_cmap_io) and pyedflib, for BIDS-ify's EDF/BDF
+  // writing. Each is installed on its own so one failing leaves the other.
+  // Without the Rust readers the pure-Python ones are used, with the same
+  // values; without pyedflib, BIDS-ify conversion says it is unavailable.
   let rust = "not present, pure-Python readers used";
-  try {
-    if (index.wheel) {
-      const url = new URL("wheels/" + index.wheel, self.location).href;
-      await py.runPythonAsync(`import micropip\nawait micropip.install("${url}")`);
-      rust = "loaded";
+  const wasm = Array.isArray(index.wasm) ? [...index.wasm] : [];
+  if (index.wheel) wasm.push(index.wheel);          // the earlier one-wheel form
+  for (const w of wasm) {
+    const isRust = /^mep_cmap_io-/.test(w);
+    try {
+      const url = new URL("wheels/" + w, self.location).href;
+      await py.runPythonAsync(`import micropip\nawait micropip.install("${url}", deps=False)`);
+      if (isRust) rust = "loaded";
+    } catch (e) {
+      if (isRust) rust = "failed to load (" + e + "), pure-Python readers used";
+      else post("log", { text: "Could not load " + w + " (" + e + ")." });
     }
-  } catch (e) { rust = "failed to load (" + e + "), pure-Python readers used"; }
+  }
   post("status", { text: "Loading MEP-CMAP Analyser…" });
   const zip = await (await fetch("py/app.zip", { cache: "no-store" })).arrayBuffer();
   py.unpackArchive(zip, "zip", { extractDir: "/home/pyodide/app" });
