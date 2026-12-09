@@ -64,8 +64,8 @@ jobs:
           print("core", mep_cmap.__version__, "imports cleanly with the web glue and no Tk")
           PY
 
-      - name: Bundle the analysis code
-        run: python build_site.py --core core
+      - name: Bundle the analysis code and the file readers
+        run: python build_site.py --core core --fetch-wheels
 
       - uses: actions/configure-pages@v5
 

@@ -26,18 +26,42 @@ async function boot() {
   await py.loadPackage(["micropip", "numpy", "scipy", "pandas", "statsmodels",
     "matplotlib", "h5py", "Pillow", "pywavelets"], { messageCallback: () => {} });
   post("status", { text: "Loading file readers (Neo, bioread, openpyxl)…" });
-  await py.runPythonAsync(`
+  // The published site carries these readers in wheels/ (build_site.py
+  // --fetch-wheels), so start-up does not depend on reaching PyPI, which a
+  // university network or a content blocker can stop. Each is pure Python and
+  // the list is its own closure, hence deps=False. Without them (a local
+  // build), or if installing them fails, they come from PyPI as before.
+  let index = {};
+  try {
+    const r = await fetch("wheels/index.json", { cache: "no-store" });
+    if (r.ok) index = await r.json();
+  } catch (e) { index = {}; }
+  let readers = "from PyPI";
+  if (Array.isArray(index.packages) && index.packages.length) {
+    try {
+      const urls = index.packages.map((w) => new URL("wheels/" + w, self.location).href);
+      py.globals.set("_bundled_wheels", py.toPy(urls));
+      await py.runPythonAsync(`
+import micropip
+await micropip.install(list(_bundled_wheels), deps=False)
+`);
+      readers = "bundled";
+    } catch (e) {
+      post("log", { text: "Bundled file readers could not be installed (" + e + "); fetching them from PyPI." });
+    }
+  }
+  if (readers !== "bundled") {
+    await py.runPythonAsync(`
 import micropip
 await micropip.install(["neo", "quantities", "openpyxl"])
 await micropip.install("bioread", deps=False)   # docopt is CLI-only, no wheel
 `);
+  }
   // The Rust readers, when a WebAssembly build has been placed in wheels/.
   let rust = "not present, pure-Python readers used";
   try {
-    const r = await fetch("wheels/index.json", { cache: "no-store" });
-    if (r.ok) {
-      const { wheel } = await r.json();
-      const url = new URL("wheels/" + wheel, self.location).href;
+    if (index.wheel) {
+      const url = new URL("wheels/" + index.wheel, self.location).href;
       await py.runPythonAsync(`import micropip\nawait micropip.install("${url}")`);
       rust = "loaded";
     }
@@ -54,7 +78,7 @@ from mep_cmap.bids import TOOL_VERSION
 `);
   post("ready", {
     seconds: ((performance.now() - t0) / 1000).toFixed(1),
-    version: String(py.globals.get("TOOL_VERSION")), rust,
+    version: String(py.globals.get("TOOL_VERSION")), rust, readers,
   });
 }
 

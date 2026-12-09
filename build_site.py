@@ -53,3 +53,40 @@ with open(os.path.join(PKG, "bids.py"), encoding="utf-8") as _fh:
 with open(os.path.join(SITE, "build.json"), "w") as _fh:
     json.dump({"built": datetime.datetime.now().strftime("%Y-%m-%d %H:%M"),
                "core": _m.group(1) if _m else ""}, _fh)
+
+# ── File readers carried by the site (--fetch-wheels) ─────────────────────────
+# Without these the page installs them from PyPI at every start-up, which a
+# network or content blocker can stop. All pure Python, and together their own
+# closure (numpy, packaging and the rest come with Pyodide), so the page
+# installs them with deps=False. Pinned, so the published site does not change
+# under a new upstream release; move a pin deliberately and check the page.
+BUNDLED = [
+    "neo==0.14.6",
+    "quantities==0.17.0",
+    "openpyxl==3.1.5",
+    "et-xmlfile==2.0.0",
+    "bioread==2025.5.2",
+]
+
+if "--fetch-wheels" in sys.argv:
+    import glob
+    import subprocess
+    WHEELS = os.path.join(SITE, "wheels")
+    for _old in glob.glob(os.path.join(WHEELS, "*-none-any.whl")):
+        os.remove(_old)
+    subprocess.run([sys.executable, "-m", "pip", "download", "--no-deps",
+                    "--only-binary=:all:", "--dest", WHEELS, *BUNDLED],
+                   check=True)
+    pure = sorted(os.path.basename(p) for p in
+                  glob.glob(os.path.join(WHEELS, "*-none-any.whl")))
+    if len(pure) != len(BUNDLED):
+        sys.exit(f"Expected {len(BUNDLED)} pure-Python wheels, found {pure}")
+    _idx_path = os.path.join(WHEELS, "index.json")
+    _idx = {}
+    if os.path.isfile(_idx_path):
+        with open(_idx_path, encoding="utf-8") as _fh:
+            _idx = json.load(_fh)
+    _idx["packages"] = pure
+    with open(_idx_path, "w", encoding="utf-8") as _fh:
+        json.dump(_idx, _fh, indent=1)
+    print(f"{WHEELS}: {len(pure)} file-reader wheels bundled")

@@ -26,6 +26,8 @@
 # Built by build_site.py, locally and in the workflow.
 /site/py/
 /site/build.json
+/site/wheels/*.whl
+/site/wheels/index.json
 
 __pycache__/
 *.py[cod]

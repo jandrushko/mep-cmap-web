@@ -72,8 +72,8 @@ function startWorker() {
     else if (data.type === "log") log(data.text);
     else if (data.type === "ready") {
       const prefs = storedPrefs();
-      engineInfo = { version: data.version, rust: data.rust }; started = true;
-      const done = () => { status(`Ready. Analysis engine ${data.version}. Rust readers: ${data.rust}. Page built ${pageBuilt || "?"}.`, "ready"); ok(); };
+      engineInfo = { version: data.version, rust: data.rust, readers: data.readers }; started = true;
+      const done = () => { status(`Ready. Analysis engine ${data.version}. File readers: ${data.readers || "from PyPI"}. Rust readers: ${data.rust}. Page built ${pageBuilt || "?"}.`, "ready"); ok(); };
       if (!prefs) done();
       else {
         const id = "prefs" + Date.now();
