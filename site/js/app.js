@@ -56,7 +56,11 @@ function startWorker() {
   if (worker) worker.terminate();
   for (const p of pending.values()) p.reject(new Error("Python was restarted"));
   pending.clear();
-  worker = new Worker("worker.js", { type: "module" });
+  // A fresh URL each start, so the browser never runs a cached worker.js
+  // against newer files on the server: after a deploy, a cached worker read
+  // the new wheels/index.json in the old format and failed. The script is
+  // small; Pyodide and the packages it loads are still cached.
+  worker = new Worker("worker.js?t=" + Date.now(), { type: "module" });
   let ok, bad;
   readyP = new Promise((a, b) => { ok = a; bad = b; });
   let started = false;
