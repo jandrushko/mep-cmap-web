@@ -1,0 +1,34 @@
+# MEP-CMAP Analyser, browser edition.
+#
+# This repository holds only what is particular to the browser: the page,
+# the glue between it and the analysis core, and the build. The analysis core
+# (mep_cmap) lives in jandrushko/mep-cmap-analyser and is checked out at a
+# release tag when the site is published (.github/workflows/pages.yml).
+#
+# So everything is ignored except what is listed below. A local working copy
+# can keep mep_cmap/ and other desktop files beside these for testing; they
+# are never committed.
+
+/*
+!/.gitignore
+!/.github/
+!/README.md
+!/LICENSE
+!/NOTICE
+!/BUILD_NOTES.md
+!/PARITY.md
+!/build_site.py
+!/serve.py
+!/site/
+!/webapp/
+!/validation/
+
+# Built by build_site.py, locally and in the workflow.
+/site/py/
+/site/build.json
+
+__pycache__/
+*.py[cod]
+.DS_Store
+Thumbs.db
+_tmp_*

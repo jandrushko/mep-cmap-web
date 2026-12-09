@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MEP-CMAP Analyser</title>
+<style>
+:root{
+  --paper:#fbfcfd; --ink:#17212b; --muted:#5b6b7a; --line:#d6dde4;
+  --signal:#1f6fb2; --ok:#2e7d4f; --warn:#a86a00; --bad:#b3261e; --panel:#f1f4f7;
+  --st-not_started:#7a7a7a; --st-in_progress:#b07800; --st-needs_review:#b3261e;
+  --st-complete:#2e7d4f; --st-stale:#7a5d10;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --paper:#0f1720; --ink:#e3e9ef; --muted:#93a3b3; --line:#2a3744;
+  --signal:#6fb0e8; --ok:#6cc28f; --warn:#e0b04a; --bad:#f08a82; --panel:#16212c;
+  --st-not_started:#9aa6b2; --st-in_progress:#e0b04a; --st-needs_review:#f08a82;
+  --st-complete:#6cc28f; --st-stale:#c9a64a;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--paper);color:var(--ink);
+  font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header.app{display:flex;align-items:center;gap:1rem;padding:.6rem 1.25rem;border-bottom:1px solid var(--line)}
+header.app svg{width:120px;height:28px;flex:none}
+header.app h1{font-size:1.05rem;margin:0;font-weight:650}
+#status{margin-left:auto;font-size:.85rem;color:var(--muted);max-width:55%;text-align:right}
+#status.err{color:var(--bad)} #status.ready{color:var(--ok)}
+nav.top{display:flex;gap:.25rem;padding:0 1.25rem;border-bottom:1px solid var(--line);background:var(--panel)}
+nav.sub{display:flex;gap:.25rem;padding:0 1.25rem;border-bottom:1px solid var(--line)}
+nav button{font:inherit;border:0;background:none;color:var(--muted);padding:.6rem .9rem;cursor:pointer;
+  border-bottom:3px solid transparent}
+nav button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--signal);font-weight:600}
+nav.top button{font-weight:600}
+main{padding:1rem 1.25rem 3rem;max-width:110rem}
+section.pane{display:none} section.pane.on{display:block}
+fieldset{border:1px solid var(--line);border-radius:6px;padding:.75rem 1rem;margin:0 0 1rem}
+legend{font-weight:600;padding:0 .3rem}
+button.act{font:inherit;font-weight:600;padding:.45rem .9rem;border-radius:6px;cursor:pointer;
+  border:1px solid var(--signal);background:var(--signal);color:#fff}
+button.q{font:inherit;padding:.4rem .8rem;border-radius:6px;cursor:pointer;
+  border:1px solid var(--line);background:transparent;color:var(--ink)}
+button:disabled{opacity:.45;cursor:not-allowed}
+button.act.ok{background:var(--ok);border-color:var(--ok)} button.act.warn{background:var(--bad);border-color:var(--bad)}
+#edit1b>button,#edit1c>.row{margin-top:.25rem}
+:is(button,input,select,a,summary):focus-visible{outline:3px solid var(--signal);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:.5rem .75rem;align-items:center;margin:.35rem 0}
+.muted{color:var(--muted)} .small{font-size:.85rem}
+input[type=text],select{font:inherit;padding:.3rem .45rem;border:1px solid var(--line);border-radius:5px;
+  background:var(--paper);color:var(--ink)}
+.tablewrap{overflow:auto;border:1px solid var(--line);border-radius:6px;max-height:60vh}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:left;padding:.35rem .6rem;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}
+th{position:sticky;top:0;background:var(--panel);font-weight:600;cursor:pointer;user-select:none;z-index:1}
+tbody tr{cursor:default} tbody tr.sel{background:color-mix(in srgb,var(--signal) 14%,transparent)}
+tbody tr:hover{background:color-mix(in srgb,var(--signal) 7%,transparent)}
+td.path{color:var(--muted);font-size:.8rem}
+.st{font-weight:600}
+.st-not_started{color:var(--st-not_started)} .st-in_progress{color:var(--st-in_progress)}
+.st-needs_review{color:var(--st-needs_review)} .st-complete{color:var(--st-complete)} .st-stale{color:var(--st-stale)}
+.res-ok{color:var(--ok);font-weight:600} .res-warn{color:var(--warn);font-weight:600}
+.res-bad{color:var(--bad);font-weight:600} .res-run{color:var(--signal);font-weight:600}
+details.res summary{cursor:pointer;color:var(--muted);font-size:.8rem}
+details.res ul{margin:.2rem 0 0;padding-left:1rem;white-space:normal;font-size:.8rem;max-width:40rem}
+#log{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.6rem;margin:0;
+  height:12rem;overflow:auto;font:12px/1.45 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap}
+.stage1head{padding:.5rem .8rem;background:var(--panel);border-radius:6px;margin-bottom:1rem}
+.soon{border:1px dashed var(--line);border-radius:6px;padding:1rem;color:var(--muted)}
+dl.kv{display:grid;grid-template-columns:max-content 1fr;gap:.2rem 1rem;margin:.3rem 0}
+dl.kv dt{color:var(--muted)} dl.kv dd{margin:0}
+.hidden{display:none !important}
+</style>
+</head>
+<body>
+<header class="app">
+  <svg viewBox="0 0 120 28" aria-hidden="true">
+    <polyline fill="none" stroke="var(--signal)" stroke-width="2" stroke-linejoin="round"
+      points="0,15 38,15 40,13 42,17 44,15 52,15 55,3 58,26 61,8 64,20 67,13 70,16 73,14 76,15 120,15"/>
+  </svg>
+  <h1>MEP-CMAP Analyser</h1>
+  <div id="status" role="status">Starting…</div>
+  <div id="engine" class="small muted" aria-live="polite"></div>
+  <button class="q hidden" id="restartbtn" type="button" title="Restart the analysis engine">Restart engine</button>
+  <button class="q" id="prefsbtn" type="button" title="Settings ▸ Preferences on the desktop">&#9881; Preferences</button>
+  <button class="q" id="helpbtn" type="button">? Help</button>
+</header>
+
+<nav class="top" id="topnav">
+  <button data-top="setup" aria-selected="true">Setup</button>
+  <button data-top="first">First Level: Single File</button>
+  <button data-top="second">Second Level: Group</button>
+</nav>
+<nav class="sub" data-for="setup">
+  <button data-pane="dataset" aria-selected="true">Dataset</button>
+  <button data-pane="conditions">Conditions</button>
+  <button data-pane="bidsify">BIDS-ify</button>
+</nav>
+<nav class="sub hidden" data-for="first">
+  <button data-pane="t1a" aria-selected="true">1a – Labels &amp; Analysis Setup</button>
+  <button data-pane="t1b">1b – Data Filtering</button>
+  <button data-pane="t1c">1c – Feature Detection Setup</button>
+  <button data-pane="t1d">1d – Normalisation (optional)</button>
+  <button data-pane="review">Data Inspector</button>
+  <button data-pane="addons1">Add-ons</button>
+</nav>
+<nav class="sub hidden" data-for="second">
+  <button data-pane="group" aria-selected="true">Group Analysis (LME)</button>
+  <button data-pane="addons2">Add-ons</button>
+</nav>
+
+<main>
+<!-- ── Setup ▸ Dataset ─────────────────────────────────────────────── -->
+<section class="pane on" id="dataset">
+  <fieldset>
+    <legend>Step 1. Open dataset</legend>
+    <div class="row">
+      <button class="act" id="open" type="button" disabled>Open study folder</button>
+      <input id="folderpick" type="file" webkitdirectory directory class="hidden">
+      <span class="muted small" id="openhint">Finds the rawdata and derivatives folders inside it. Files are read in this tab and never uploaded.</span>
+    </div>
+    <div class="row small" id="studyinfo"></div>
+  </fieldset>
+
+  <fieldset id="queuebox" class="hidden">
+    <legend>Step 2. File queue</legend>
+    <div class="row">
+      <button class="act" id="runsel" type="button">Run selected</button>
+      <button class="q" id="openfile" type="button">Open recording</button>
+      <button class="q" id="selall" type="button">Select all shown</button>
+      <button class="q" id="selnone" type="button">Clear selection</button>
+      <span class="muted small" id="selcount"></span>
+    </div>
+    <div class="row">
+      <label class="small">Status <select id="fstatus"></select></label>
+      <label class="small">Type <select id="ftype"></select></label>
+      <label class="small">Find <input id="ftext" type="text" size="22" placeholder="file, subject or path"></label>
+      <button class="q" id="fclear" type="button">Clear</button>
+      <span class="muted small" id="fcount"></span>
+      <label class="small" style="margin-left:auto"><input id="match" type="checkbox" checked> Use each earlier run's detection and silent-period settings, to compare like with like</label>
+    </div>
+    <div class="tablewrap"><table>
+      <thead><tr id="qhead"></tr></thead>
+      <tbody id="qbody"></tbody>
+    </table></div>
+    <div class="row">
+      <button class="q" id="save" type="button" disabled>Save results into the study folder</button>
+      <button class="q" id="download" type="button" disabled>Download results (.zip)</button>
+      <button class="q" id="savequeue" type="button" disabled>&#128190; Save queue</button>
+      <span class="muted small" id="savehint"></span>
+    </div>
+  </fieldset>
+
+  <h3 style="margin:.5rem 0">Log</h3>
+  <pre id="log" aria-live="polite"></pre>
+</section>
+
+<section class="pane" id="conditions"><div id="condbody"></div></section>
+<section class="pane" id="bidsify"><div id="bidsbody"></div></section>
+
+<!-- ── First Level ───────────────────────────────────────────────────── -->
+<div id="stage1bar" class="hidden">
+  <div class="stage1head" id="s1head">No recording open. Choose one in Setup, Dataset, and press Open recording.</div>
+  <div class="row">
+    <button class="act" id="s1run" type="button" disabled>Run this recording</button>
+    <button class="q" id="s1revert" type="button" disabled>Discard changes</button>
+    <span class="small" id="s1result"></span>
+  </div>
+  <div class="row small">
+    <button class="q" id="s1save" type="button" disabled>&#128190; Save Session</button>
+    <button class="q" id="s1load" type="button" disabled>&#128194; Load Session</button>
+    <input id="s1loadpick" type="file" accept=".json" class="hidden">
+    <button class="q" id="s1copy" type="button" disabled>Save session copy&hellip;</button>
+    <span class="muted">Settings:</span>
+    <button class="q" id="defsave" type="button">Save current settings as my defaults&hellip;</button>
+    <button class="q" id="defapply" type="button">Apply my defaults</button>
+    <button class="q" id="defreset" type="button">Restore the tool&rsquo;s original defaults&hellip;</button>
+  </div>
+</div>
+<section class="pane" id="t1a"><div id="edit1a"></div></section>
+<section class="pane" id="t1b"><div id="edit1b"></div></section>
+<section class="pane" id="t1c"><div id="edit1c"></div></section>
+<section class="pane" id="t1d"><div id="edit1d"></div><div id="norm1d"></div></section>
+<section class="pane" id="review"><div id="reviewbody"></div></section>
+<section class="pane" id="addons1"><div id="addons1body"></div></section>
+<section class="pane" id="group"><div id="groupbody"></div></section>
+<section class="pane" id="addons2"><div id="addons2body"></div></section>
+</main>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

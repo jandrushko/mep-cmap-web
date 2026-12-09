@@ -1,0 +1,81 @@
+# Publish the browser edition to GitHub Pages.
+#
+# The analysis code is not kept in this repository. It is checked out from
+# jandrushko/mep-cmap-analyser at the release tag below, so the site always
+# runs the code of a released desktop version. To move the site to a new
+# release: change CORE_REF, commit and push. The tag must already exist.
+#
+# Recordings are never uploaded: the page reads them in the visitor's
+# browser, and Pages only serves the files.
+
+name: Publish site
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+env:
+  CORE_REF: v1.5.0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the site
+        uses: actions/checkout@v4
+
+      - name: Check out the analysis core at ${{ env.CORE_REF }}
+        uses: actions/checkout@v4
+        with:
+          repository: jandrushko/mep-cmap-analyser
+          ref: ${{ env.CORE_REF }}
+          path: core
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # The browser glue imports the core the way the page does, with no Tk.
+      # A failure here would otherwise surface only as a broken page.
+      - name: Check the glue against the core
+        run: |
+          # The core's runtime requirements; PyInstaller only builds the desktop app.
+          grep -vi '^pyinstaller' core/requirements.txt > runtime-requirements.txt
+          pip install -r runtime-requirements.txt
+          python - <<'PY'
+          import sys
+          sys.path[:0] = ["core", "webapp"]
+          import mep_cmap
+          import session_kwargs, setup_helpers, group_web, bids_web, review, addons_web, browser_run
+          assert "tkinter" not in sys.modules, "the core imported tkinter"
+          print("core", mep_cmap.__version__, "imports cleanly with the web glue")
+          PY
+
+      - name: Bundle the analysis code
+        run: python build_site.py --core core
+
+      - uses: actions/configure-pages@v5
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
